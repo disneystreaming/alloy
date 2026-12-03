@@ -21,6 +21,8 @@ service ThingService {
             owner: { firstName: "Ada", lastName: "Lovelace" }
             tags: [{ tagKey: "color", tagValue: "red" }]
             kind: { bySku: { skuCode: "SKU-1" } }
+            labels: { primary: { tagKey: "size", tagValue: "L" } }
+            extra: { firstName: "stays", nested: { displayName: "stays" } }
             requestId: "req-1"
         }
     }
@@ -30,6 +32,14 @@ service ThingService {
         error: {
             shapeId: ThingNotFound
             content: { errorMessage: "no such thing", thingId: "nope-1" }
+        }
+    }
+    {
+        title: "Thing locked"
+        input: { thingId: "locked-1" }
+        error: {
+            shapeId: ThingLocked
+            content: { holder: { firstName: "Mary", lastName: "Shelley" }, lockId: "lock-1" }
         }
     }
 ])
@@ -54,10 +64,14 @@ operation GetThing {
 
         kind: Kind
 
+        labels: Labels
+
+        extra: Document
+
         @httpHeader("X-Request-Id")
         requestId: String
     }
-    errors: [ThingNotFound]
+    errors: [ThingNotFound, ThingLocked]
 }
 
 @http(method: "PUT", uri: "/thing/{thingId}")
@@ -93,6 +107,11 @@ list Tags {
     member: Tag
 }
 
+map Labels {
+    key: String
+    value: Tag
+}
+
 structure Tag {
     @jsonName("tag_key")
     tagKey: String
@@ -120,4 +139,15 @@ structure ThingNotFound {
 
     @jsonName("thing_id")
     thingId: String
+}
+
+@error("client")
+@httpError(423)
+structure ThingLocked {
+    @required
+    @httpPayload
+    holder: Person
+
+    @httpHeader("X-Lock-Id")
+    lockId: String
 }

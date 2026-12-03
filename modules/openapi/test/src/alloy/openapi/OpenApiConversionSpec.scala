@@ -319,10 +319,14 @@ final class OpenApiConversionSpec extends munit.FunSuite {
         .requireOnly
 
     val expected = List(
-      // response document: top-level, nested structure, list element, union member
-      """"A thing":{"value":{"display_name":"Widget","owner_info":{"first_name":"Ada","last_name":"Lovelace"},"tags":[{"tag_key":"color","tag_value":"red"}],"kind":{"by_sku":{"sku_code":"SKU-1"}}}}""",
+      // response document: top-level, nested structure, list element, union
+      // member, map values; a document member is left exactly as written
+      """"A thing":{"value":{"display_name":"Widget","owner_info":{"first_name":"Ada","last_name":"Lovelace"},"tags":[{"tag_key":"color","tag_value":"red"}],"kind":{"by_sku":{"sku_code":"SKU-1"}},"labels":{"primary":{"tag_key":"size","tag_value":"L"}},"extra":{"firstName":"stays","nested":{"displayName":"stays"}}}}""",
       // error response document
       """"Missing thing":{"value":{"error_message":"no such thing","thing_id":"nope-1"}}""",
+      // error response payload and header
+      """"Thing locked":{"value":{"first_name":"Mary","last_name":"Shelley"}}""",
+      """"Thing locked":{"value":"lock-1"}""",
       // request payload whose target structure uses jsonName
       """"Replace a thing":{"value":{"first_name":"Grace","last_name":"Hopper"}}""",
       // header and path examples are scalars and keep their values
@@ -334,9 +338,13 @@ final class OpenApiConversionSpec extends munit.FunSuite {
     expected.foreach { expected =>
       assert(clue(result).contains(clue(expected)))
     }
-    assert(!clue(result).contains("\"displayName\""))
-    assert(!clue(result).contains("\"firstName\""))
+    // the only Smithy-named keys left are inside the document member
+    def occurrences(key: String): Int =
+      java.util.regex.Pattern.quote(key).r.findAllMatchIn(result).size
+    assertEquals(occurrences("\"displayName\""), 1, clue(result))
+    assertEquals(occurrences("\"firstName\""), 1, clue(result))
     assert(!clue(result).contains("\"errorMessage\""))
+    assert(!clue(result).contains("\"lastName\""))
   }
 
   private def dropWhitespaceInJson(s: String): String =

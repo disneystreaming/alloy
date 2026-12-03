@@ -68,6 +68,7 @@ object ExampleNode {
     ExampleNode(
       example,
       example.getOutput.asScala
+        .orElse(example.getError.asScala.map(_.getContent))
         .flatMap(_.getMember(memberName).asScala)
         .map(rename)
     )

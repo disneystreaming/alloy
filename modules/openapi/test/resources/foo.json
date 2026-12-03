@@ -227,6 +227,11 @@
               "x-three": {
                 "schema": {
                   "type": "string"
+                },
+                "examples": {
+                  "THREE": {
+                    "value": "test"
+                  }
                 }
               },
               "x-two": {

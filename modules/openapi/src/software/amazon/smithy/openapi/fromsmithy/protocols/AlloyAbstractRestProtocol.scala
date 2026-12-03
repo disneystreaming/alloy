@@ -777,18 +777,23 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       )
     )
 
-  /** Renames the keys of an example value to the JSON names of `shape`'s
-    * members when the conversion uses JSON names for schema properties, so the
-    * example matches the schema it is rendered next to.
+  /** Renames the keys of an example value to the property names the schema
+    * converter gave `shape`'s members, so the example matches the schema it is
+    * rendered next to under whatever naming the conversion uses.
     */
   private def jsonNames(
       context: Context[T],
       shape: Option[Shape]
   ): Node => Node =
     shape match {
-      case Some(s) if context.getConfig.getUseJsonName =>
-        JsonNameExamples.rename(context.getModel, s, _)
-      case _ => identity
+      case Some(s) =>
+        JsonNameExamples.rename(
+          context.getModel,
+          context.getJsonSchemaConverter.toPropertyName(_),
+          s,
+          _
+        )
+      case None => identity
     }
 
   private def inputShape(context: Context[T], operation: Shape): Option[Shape] =
