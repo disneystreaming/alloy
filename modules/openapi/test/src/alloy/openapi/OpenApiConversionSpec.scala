@@ -302,6 +302,43 @@ final class OpenApiConversionSpec extends munit.FunSuite {
     }
   }
 
+  test("examples use the jsonName of members, at every depth") {
+    val model = Model
+      .assembler()
+      .addImport(
+        getClass().getClassLoader().getResource("jsonname-examples.smithy")
+      )
+      .discoverModels()
+      .assemble()
+      .unwrap()
+
+    val result =
+      convert(model, None)
+        .map(_.contents)
+        .map(dropWhitespaceInJson)
+        .requireOnly
+
+    val expected = List(
+      // response document: top-level, nested structure, list element, union member
+      """"A thing":{"value":{"display_name":"Widget","owner_info":{"first_name":"Ada","last_name":"Lovelace"},"tags":[{"tag_key":"color","tag_value":"red"}],"kind":{"by_sku":{"sku_code":"SKU-1"}}}}""",
+      // error response document
+      """"Missing thing":{"value":{"error_message":"no such thing","thing_id":"nope-1"}}""",
+      // request payload whose target structure uses jsonName
+      """"Replace a thing":{"value":{"first_name":"Grace","last_name":"Hopper"}}""",
+      // header and path examples are scalars and keep their values
+      """"A thing":{"value":"trace-1"}""",
+      """"A thing":{"value":"req-1"}""",
+      """"A thing":{"value":"abc-123"}"""
+    )
+
+    expected.foreach { expected =>
+      assert(clue(result).contains(clue(expected)))
+    }
+    assert(!clue(result).contains("\"displayName\""))
+    assert(!clue(result).contains("\"firstName\""))
+    assert(!clue(result).contains("\"errorMessage\""))
+  }
+
   private def dropWhitespaceInJson(s: String): String =
     Node.printJson(Node.parse(s))
 
