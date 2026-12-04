@@ -334,8 +334,10 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
 
       if (messageType eq AbstractRestProtocol.MessageType.REQUEST) {
         param.in("header").name(binding.getLocationName)
-        createInputExamples(context, operation, binding.getMemberName)
-          .foreach(param.examples)
+        operation.asOperationShape.asScala.foreach { op =>
+          createInputExamples(context, op, binding.getMemberName)
+            .foreach(param.examples)
+        }
       } else { // Response headers don't use "in" or "name".
         param.in(null).name(null)
         createOutputExamples(context, operation, binding.getMemberName)
@@ -750,14 +752,14 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
 
   private def createInputExamples(
       context: Context[T],
-      operation: Shape,
+      operation: OperationShape,
       memberName: String
   ) =
     createExamples(operation)(
       ExampleNode.forInputMember(
         _,
         memberName,
-        jsonNames(context, memberOf(inputShape(context, operation), memberName))
+        jsonNamesForMember(context, inputShape(context, operation), memberName)
       )
     )
 
@@ -770,9 +772,10 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       ExampleNode.forOutputMember(
         _,
         memberName,
-        jsonNames(
+        jsonNamesForMember(
           context,
-          memberOf(outputShape(context, operationOrError), memberName)
+          outputShape(context, operationOrError),
+          memberName
         )
       )
     )
@@ -781,43 +784,45 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
     * converter gave `shape`'s members, so the example matches the schema it is
     * rendered next to under whatever naming the conversion uses.
     */
-  private def jsonNames(
+  private def jsonNames(context: Context[T], shape: Shape): Node => Node =
+    JsonNameExamples.rename(
+      context.getModel,
+      context.getJsonSchemaConverter.toPropertyName(_),
+      shape,
+      _
+    )
+
+  /** The rename for an example of one member of `container`. The member comes
+    * from an HTTP binding of that container, so it is present; the identity
+    * fallback only keeps example rendering from throwing if it is not.
+    */
+  private def jsonNamesForMember(
       context: Context[T],
-      shape: Option[Shape]
+      container: Shape,
+      memberName: String
   ): Node => Node =
-    shape match {
-      case Some(s) =>
-        JsonNameExamples.rename(
-          context.getModel,
-          context.getJsonSchemaConverter.toPropertyName(_),
-          s,
-          _
-        )
-      case None => identity
+    container.getMember(memberName).asScala match {
+      case Some(member) => jsonNames(context, member)
+      case None         => identity
     }
 
-  private def inputShape(context: Context[T], operation: Shape): Option[Shape] =
-    operation.asOperationShape.asScala
-      .map(op => context.getModel.expectShape(op.getInputShape))
+  // An assembled model resolves an operation's input and output shape ids:
+  // they are smithy.api#Unit when the operation declares none.
+  private def inputShape(
+      context: Context[T],
+      operation: OperationShape
+  ): Shape =
+    context.getModel.expectShape(operation.getInputShape)
 
   /** The shape an output or error example is written against: the operation's
     * output, or the error structure itself when examples were reorganized onto
     * an error shape.
     */
-  private def outputShape(
-      context: Context[T],
-      operationOrError: Shape
-  ): Option[Shape] =
+  private def outputShape(context: Context[T], operationOrError: Shape): Shape =
     operationOrError.asOperationShape.asScala match {
-      case Some(op) => Some(context.getModel.expectShape(op.getOutputShape))
-      case None     => Some(operationOrError)
+      case Some(op) => context.getModel.expectShape(op.getOutputShape)
+      case None     => operationOrError
     }
-
-  private def memberOf(
-      container: Option[Shape],
-      memberName: String
-  ): Option[Shape] =
-    container.flatMap(_.getMember(memberName).asScala)
 
   private def createExamples(
       operation: Shape
