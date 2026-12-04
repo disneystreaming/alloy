@@ -41,32 +41,42 @@ object ExampleNode {
 
   private[protocols] def forInputMember(
       example: Example,
-      memberName: String
+      memberName: String,
+      rename: Node => Node
   ): ExampleNode =
-    ExampleNode(example, example.getInput.getMember(memberName).asScala)
+    ExampleNode(
+      example,
+      example.getInput.getMember(memberName).asScala.map(rename)
+    )
 
   private[protocols] def forInputMembers(
       example: Example,
-      memberNames: List[String]
+      memberNames: List[String],
+      rename: Node => Node
   ): ExampleNode = {
     val members: List[(String, Node)] = memberNames.flatMap(name =>
       example.getInput.getMember(name).asScala.map(name -> _)
     )
-    ExampleNode(example, members)
+    ExampleNode(example, members, rename)
   }
 
   private[protocols] def forOutputMember(
       example: Example,
-      memberName: String
+      memberName: String,
+      rename: Node => Node
   ): ExampleNode =
     ExampleNode(
       example,
-      example.getOutput.asScala.flatMap(_.getMember(memberName).asScala)
+      example.getOutput.asScala
+        .orElse(example.getError.asScala.map(_.getContent))
+        .flatMap(_.getMember(memberName).asScala)
+        .map(rename)
     )
 
   private[protocols] def forOutputMembers(
       example: Example,
-      memberNames: List[String]
+      memberNames: List[String],
+      rename: Node => Node
   ): ExampleNode = {
     val members: List[(String, Node)] = memberNames.flatMap(name =>
       example.getOutput.asScala
@@ -75,18 +85,21 @@ object ExampleNode {
           _.getMember(name).asScala.map(name -> _)
         )
     )
-    ExampleNode(example, members)
+    ExampleNode(example, members, rename)
   }
 
+  // The members are assembled under their Smithy names and the whole object is
+  // then renamed, so that nested values are renamed along with the top level.
   private def apply(
       example: Example,
-      members: List[(String, Node)]
+      members: List[(String, Node)],
+      rename: Node => Node
   ): ExampleNode = {
     val builder = Node.objectNodeBuilder
     members.foreach { case (name, member) =>
       builder.withMember(name, member)
     }
-    ExampleNode(example, Some(builder.build))
+    ExampleNode(example, Some(rename(builder.build)))
   }
 
   private def apply(example: Example, value: Option[Node]): ExampleNode =
