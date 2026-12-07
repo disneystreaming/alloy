@@ -1,0 +1,294 @@
+{
+    "openapi": "3.0.2",
+    "info": {
+        "title": "ThingService",
+        "version": "1"
+    },
+    "paths": {
+        "/thing/{thingId}": {
+            "get": {
+                "operationId": "GetThing",
+                "parameters": [
+                    {
+                        "name": "thingId",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true,
+                        "examples": {
+                            "A thing": {
+                                "value": "abc-123"
+                            },
+                            "Missing thing": {
+                                "value": "nope-1"
+                            },
+                            "Thing locked": {
+                                "value": "locked-1"
+                            }
+                        }
+                    },
+                    {
+                        "name": "X-Trace-Id",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "examples": {
+                            "A thing": {
+                                "value": "trace-1"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "GetThing 200 response",
+                        "headers": {
+                            "X-Request-Id": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "examples": {
+                                    "A thing": {
+                                        "value": "req-1"
+                                    }
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GetThingResponseContent"
+                                },
+                                "examples": {
+                                    "A thing": {
+                                        "value": {
+                                            "display_name": "Widget",
+                                            "owner_info": {
+                                                "first_name": "Ada",
+                                                "last_name": "Lovelace"
+                                            },
+                                            "tags": [
+                                                {
+                                                    "tag_key": "color",
+                                                    "tag_value": "red"
+                                                }
+                                            ],
+                                            "kind": {
+                                                "by_sku": {
+                                                    "sku_code": "SKU-1"
+                                                }
+                                            },
+                                            "labels": {
+                                                "primary": {
+                                                    "tag_key": "size",
+                                                    "tag_value": "L"
+                                                }
+                                            },
+                                            "extra": {
+                                                "firstName": "stays",
+                                                "nested": {
+                                                    "displayName": "stays"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "ThingNotFound 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ThingNotFoundResponseContent"
+                                },
+                                "examples": {
+                                    "Missing thing": {
+                                        "value": {
+                                            "error_message": "no such thing",
+                                            "thing_id": "nope-1"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "423": {
+                        "description": "ThingLocked 423 response",
+                        "headers": {
+                            "X-Lock-Id": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "examples": {
+                                    "Thing locked": {
+                                        "value": "lock-1"
+                                    }
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Person"
+                                },
+                                "examples": {
+                                    "Thing locked": {
+                                        "value": {
+                                            "first_name": "Mary",
+                                            "last_name": "Shelley"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "PutThing",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Person"
+                            },
+                            "examples": {
+                                "Replace a thing": {
+                                    "value": {
+                                        "first_name": "Grace",
+                                        "last_name": "Hopper"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "thingId",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true,
+                        "examples": {
+                            "Replace a thing": {
+                                "value": "abc-123"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PutThing 200 response"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "GetThingResponseContent": {
+                "type": "object",
+                "properties": {
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "owner_info": {
+                        "$ref": "#/components/schemas/Person"
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Tag"
+                        }
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/Kind"
+                    },
+                    "labels": {
+                        "$ref": "#/components/schemas/Labels"
+                    },
+                    "extra": {}
+                },
+                "required": [
+                    "display_name"
+                ]
+            },
+            "Kind": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "title": "by_sku",
+                        "properties": {
+                            "by_sku": {
+                                "$ref": "#/components/schemas/Sku"
+                            }
+                        },
+                        "required": [
+                            "by_sku"
+                        ]
+                    }
+                ]
+            },
+            "Labels": {
+                "type": "object",
+                "additionalProperties": {
+                    "$ref": "#/components/schemas/Tag"
+                }
+            },
+            "Person": {
+                "type": "object",
+                "properties": {
+                    "first_name": {
+                        "type": "string"
+                    },
+                    "last_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "first_name",
+                    "last_name"
+                ]
+            },
+            "Sku": {
+                "type": "object",
+                "properties": {
+                    "sku_code": {
+                        "type": "string"
+                    }
+                }
+            },
+            "Tag": {
+                "type": "object",
+                "properties": {
+                    "tag_key": {
+                        "type": "string"
+                    },
+                    "tag_value": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ThingNotFoundResponseContent": {
+                "type": "object",
+                "properties": {
+                    "error_message": {
+                        "type": "string"
+                    },
+                    "thing_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "error_message"
+                ]
+            }
+        }
+    }
+}
