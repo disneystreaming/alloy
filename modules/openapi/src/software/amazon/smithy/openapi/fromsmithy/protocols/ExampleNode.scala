@@ -25,6 +25,8 @@ private[protocols] final case class ExampleNode(
     value: Option[Node]
 ) {
 
+  def map(f: Node => Node): ExampleNode = copy(value = value.map(f))
+
   def build: Option[(String, Node)] =
     value.map { example =>
       val summaryNode =
@@ -41,65 +43,54 @@ object ExampleNode {
 
   private[protocols] def forInputMember(
       example: Example,
-      memberName: String,
-      rename: Node => Node
+      memberName: String
   ): ExampleNode =
-    ExampleNode(
-      example,
-      example.getInput.getMember(memberName).asScala.map(rename)
-    )
+    ExampleNode(example, example.getInput.getMember(memberName).asScala)
 
   private[protocols] def forInputMembers(
       example: Example,
-      memberNames: List[String],
-      rename: Node => Node
+      memberNames: List[String]
   ): ExampleNode = {
     val members: List[(String, Node)] = memberNames.flatMap(name =>
       example.getInput.getMember(name).asScala.map(name -> _)
     )
-    ExampleNode(example, members, rename)
+    ExampleNode(example, members)
   }
 
   private[protocols] def forOutputMember(
       example: Example,
-      memberName: String,
-      rename: Node => Node
+      memberName: String
   ): ExampleNode =
     ExampleNode(
       example,
-      example.getOutput.asScala
-        .orElse(example.getError.asScala.map(_.getContent))
-        .flatMap(_.getMember(memberName).asScala)
-        .map(rename)
+      outputContent(example).flatMap(_.getMember(memberName).asScala)
     )
 
   private[protocols] def forOutputMembers(
       example: Example,
-      memberNames: List[String],
-      rename: Node => Node
+      memberNames: List[String]
   ): ExampleNode = {
     val members: List[(String, Node)] = memberNames.flatMap(name =>
-      example.getOutput.asScala
-        .orElse(example.getError.asScala.map(_.getContent))
-        .flatMap(
-          _.getMember(name).asScala.map(name -> _)
-        )
+      outputContent(example).flatMap(_.getMember(name).asScala.map(name -> _))
     )
-    ExampleNode(example, members, rename)
+    ExampleNode(example, members)
   }
 
-  // The members are assembled under their Smithy names and the whole object is
-  // then renamed, so that nested values are renamed along with the top level.
+  // An example describes either an output or an error; the error's content is
+  // what its response payload and headers are drawn from.
+  private def outputContent(example: Example): Option[ObjectNode] =
+    example.getOutput.asScala
+      .orElse(example.getError.asScala.map(_.getContent))
+
   private def apply(
       example: Example,
-      members: List[(String, Node)],
-      rename: Node => Node
+      members: List[(String, Node)]
   ): ExampleNode = {
     val builder = Node.objectNodeBuilder
     members.foreach { case (name, member) =>
       builder.withMember(name, member)
     }
-    ExampleNode(example, Some(rename(builder.build)))
+    ExampleNode(example, Some(builder.build))
   }
 
   private def apply(example: Example, value: Option[Node]): ExampleNode =

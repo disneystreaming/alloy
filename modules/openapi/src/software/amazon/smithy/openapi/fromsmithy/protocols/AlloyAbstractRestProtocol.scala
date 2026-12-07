@@ -431,12 +431,11 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       val pointer = context.putSynthesizedSchema(synthesizedName, schema)
 
       val memberNames = bindings.asScala.toList.map(_.getMemberName)
+      val container = documentContainer(context, bindings)
       val maybeExamples = createExamples(operation)(
-        ExampleNode.forInputMembers(
-          _,
-          memberNames,
-          jsonNames(context, documentContainer(context, bindings))
-        )
+        ExampleNode
+          .forInputMembers(_, memberNames)
+          .map(ExamplePropertyNames(context).rename(container, _))
       )
       val builder =
         MediaTypeObject.builder.schema(Schema.builder.ref(pointer).build)
@@ -722,12 +721,11 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       val pointer = context.putSynthesizedSchema(synthesizedName, schema)
 
       val memberNames = bindings.asScala.toList.map(_.getMemberName)
+      val container = documentContainer(context, bindings)
       val maybeExamples = createExamples(operationOrError)(
-        ExampleNode.forOutputMembers(
-          _,
-          memberNames,
-          jsonNames(context, documentContainer(context, bindings))
-        )
+        ExampleNode
+          .forOutputMembers(_, memberNames)
+          .map(ExamplePropertyNames(context).rename(container, _))
       )
       val builder =
         MediaTypeObject.builder.schema(Schema.builder.ref(pointer).build)
@@ -750,11 +748,9 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       member: MemberShape
   ) =
     createExamples(operation)(
-      ExampleNode.forInputMember(
-        _,
-        member.getMemberName,
-        jsonNames(context, member)
-      )
+      ExampleNode
+        .forInputMember(_, member.getMemberName)
+        .map(ExamplePropertyNames(context).rename(member, _))
     )
 
   private def createOutputExamples(
@@ -763,23 +759,9 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       member: MemberShape
   ) =
     createExamples(operationOrError)(
-      ExampleNode.forOutputMember(
-        _,
-        member.getMemberName,
-        jsonNames(context, member)
-      )
-    )
-
-  /** Renames the keys of an example value to the property names the schema
-    * converter gave `shape`'s members, so the example matches the schema it is
-    * rendered next to under whatever naming the conversion uses.
-    */
-  private def jsonNames(context: Context[T], shape: Shape): Node => Node =
-    JsonNameExamples.rename(
-      context.getModel,
-      context.getJsonSchemaConverter.toPropertyName(_),
-      shape,
-      _
+      ExampleNode
+        .forOutputMember(_, member.getMemberName)
+        .map(ExamplePropertyNames(context).rename(member, _))
     )
 
   /** The structure whose members are bound to the document: the input, output

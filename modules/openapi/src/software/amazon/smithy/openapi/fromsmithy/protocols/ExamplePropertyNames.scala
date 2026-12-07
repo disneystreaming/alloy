@@ -18,6 +18,7 @@ package software.amazon.smithy.openapi.fromsmithy.protocols
 import software.amazon.smithy.model.Model
 import software.amazon.smithy.model.node._
 import software.amazon.smithy.model.shapes._
+import software.amazon.smithy.openapi.fromsmithy.Context
 
 import java.util
 import scala.jdk.CollectionConverters._
@@ -26,34 +27,37 @@ import scala.jdk.CollectionConverters._
   * schema beside it uses. Examples are authored with Smithy member names,
   * because that is what the examples validator checks them against, while the
   * schema names each property through the converter's naming strategy
-  * (`jsonName` under the default settings). Keys that do not name a member of
-  * the shape are kept as written.
+  * (`jsonName` under the default settings).
+  *
+  * Only keys are rewritten, at every depth the shape describes. A key that does
+  * not name a member of the shape is kept as written, unless it spells the
+  * property name of a member that is also present: the member's value is the
+  * one the schema describes, so it wins. Values are not restructured for
+  * alloy's union encodings (`@discriminated`, `@untagged`), whose schemas
+  * differ from the tagged form that examples are validated against.
   *
   * @param propertyName
   *   the name the schema gave a member's property, normally
   *   `JsonSchemaConverter.toPropertyName`
   */
-private[protocols] object JsonNameExamples {
+private[protocols] final class ExamplePropertyNames(
+    model: Model,
+    propertyName: MemberShape => String
+) {
 
-  def rename(
-      model: Model,
-      propertyName: MemberShape => String,
-      shape: Shape,
-      node: Node
-  ): Node =
+  def rename(shape: Shape, node: Node): Node =
     shape match {
       case member: MemberShape =>
-        rename(model, propertyName, model.expectShape(member.getTarget), node)
+        rename(model.expectShape(member.getTarget), node)
       case structure: StructureShape =>
-        renameObject(model, propertyName, structure.getAllMembers, node)
+        renameObject(structure.getAllMembers, node)
       case union: UnionShape =>
-        renameObject(model, propertyName, union.getAllMembers, node)
+        renameObject(union.getAllMembers, node)
       case collection: CollectionShape =>
         node.asArrayNode.asScala match {
           case Some(array) =>
-            val elements = array.getElements.asScala.map(element =>
-              rename(model, propertyName, collection.getMember, element)
-            )
+            val elements =
+              array.getElements.asScala.map(rename(collection.getMember, _))
             Node.fromNodes(elements.asJava)
           case None => node
         }
@@ -62,10 +66,7 @@ private[protocols] object JsonNameExamples {
           case Some(obj) =>
             val builder = Node.objectNodeBuilder
             obj.getMembers.asScala.foreach { case (key, value) =>
-              builder.withMember(
-                key,
-                rename(model, propertyName, map.getValue, value)
-              )
+              builder.withMember(key, rename(map.getValue, value))
             }
             builder.build
           case None => node
@@ -74,26 +75,33 @@ private[protocols] object JsonNameExamples {
     }
 
   private def renameObject(
-      model: Model,
-      propertyName: MemberShape => String,
       members: util.Map[String, MemberShape],
       node: Node
   ): Node =
     node.asObjectNode.asScala match {
       case Some(obj) =>
+        val entries = obj.getMembers.asScala.toList.map { case (key, value) =>
+          (key, Option(members.get(key.getValue)), value)
+        }
+        val taken = entries.collect { case (_, Some(member), _) =>
+          propertyName(member)
+        }.toSet
         val builder = Node.objectNodeBuilder
-        obj.getMembers.asScala.foreach { case (key, value) =>
-          Option(members.get(key.getValue)) match {
-            case Some(member) =>
-              builder.withMember(
-                propertyName(member),
-                rename(model, propertyName, member, value)
-              )
-            case None =>
-              builder.withMember(key, value)
-          }
+        entries.foreach {
+          case (_, Some(member), value) =>
+            builder.withMember(propertyName(member), rename(member, value))
+          case (key, None, value) =>
+            if (!taken(key.getValue)) builder.withMember(key, value)
         }
         builder.build
       case None => node
     }
+}
+
+private[protocols] object ExamplePropertyNames {
+
+  def apply(context: Context[_]): ExamplePropertyNames = {
+    val converter = context.getJsonSchemaConverter
+    new ExamplePropertyNames(context.getModel, converter.toPropertyName(_))
+  }
 }
