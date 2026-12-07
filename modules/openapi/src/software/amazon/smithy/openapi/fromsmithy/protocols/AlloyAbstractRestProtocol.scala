@@ -228,7 +228,7 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
         .in("path")
         .schema(schema)
 
-      createInputExamples(context, operation, memberName)
+      createInputExamples(context, operation, binding.getMember)
         .foreach(builder.examples)
 
       builder.build
@@ -299,9 +299,7 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       val refSchema = context.inlineOrReferenceSchema(member)
       val visitor = new QuerySchemaVisitor[T](context, refSchema, member)
       param.schema(target.accept(visitor))
-      createInputExamples(context, operation, binding.getMemberName).foreach(
-        param.examples
-      )
+      createInputExamples(context, operation, member).foreach(param.examples)
 
       param.build
     }
@@ -334,14 +332,10 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
 
       if (messageType eq AbstractRestProtocol.MessageType.REQUEST) {
         param.in("header").name(binding.getLocationName)
-        operation.asOperationShape.asScala.foreach { op =>
-          createInputExamples(context, op, binding.getMemberName)
-            .foreach(param.examples)
-        }
+        createInputExamples(context, operation, member).foreach(param.examples)
       } else { // Response headers don't use "in" or "name".
         param.in(null).name(null)
-        createOutputExamples(context, operation, binding.getMemberName)
-          .foreach(param.examples)
+        createOutputExamples(context, operation, member).foreach(param.examples)
       }
       val target = context.getModel.expectShape(member.getTarget)
       val startingSchema = context.inlineOrReferenceSchema(member)
@@ -405,7 +399,7 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
     val mtr = mediaTypeRange.getOrElse(getDocumentMediaType())
 
     val updatedMtObject =
-      createInputExamples(context, operation, binding.getMemberName)
+      createInputExamples(context, operation, binding.getMember)
         .map(mediaTypeObject.toBuilder.examples(_).build)
         .getOrElse(mediaTypeObject)
 
@@ -441,7 +435,7 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
         ExampleNode.forInputMembers(
           _,
           memberNames,
-          jsonNames(context, inputShape(context, operation))
+          jsonNames(context, documentContainer(context, bindings))
         )
       )
       val builder =
@@ -650,7 +644,7 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
     )
 
     val updatedMtObject =
-      createOutputExamples(context, operationOrError, binding.getMemberName)
+      createOutputExamples(context, operationOrError, binding.getMember)
         .map(mediaTypeObject.toBuilder.examples(_).build)
         .getOrElse(mediaTypeObject)
 
@@ -732,7 +726,7 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
         ExampleNode.forOutputMembers(
           _,
           memberNames,
-          jsonNames(context, outputShape(context, operationOrError))
+          jsonNames(context, documentContainer(context, bindings))
         )
       )
       val builder =
@@ -752,31 +746,27 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
 
   private def createInputExamples(
       context: Context[T],
-      operation: OperationShape,
-      memberName: String
+      operation: Shape,
+      member: MemberShape
   ) =
     createExamples(operation)(
       ExampleNode.forInputMember(
         _,
-        memberName,
-        jsonNamesForMember(context, inputShape(context, operation), memberName)
+        member.getMemberName,
+        jsonNames(context, member)
       )
     )
 
   private def createOutputExamples(
       context: Context[T],
       operationOrError: Shape,
-      memberName: String
+      member: MemberShape
   ) =
     createExamples(operationOrError)(
       ExampleNode.forOutputMember(
         _,
-        memberName,
-        jsonNamesForMember(
-          context,
-          outputShape(context, operationOrError),
-          memberName
-        )
+        member.getMemberName,
+        jsonNames(context, member)
       )
     )
 
@@ -792,37 +782,14 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       _
     )
 
-  /** The rename for an example of one member of `container`. The member comes
-    * from an HTTP binding of that container, so it is present; the identity
-    * fallback only keeps example rendering from throwing if it is not.
+  /** The structure whose members are bound to the document: the input, output
+    * or error shape the document schema is synthesized from.
     */
-  private def jsonNamesForMember(
+  private def documentContainer(
       context: Context[T],
-      container: Shape,
-      memberName: String
-  ): Node => Node =
-    container.getMember(memberName).asScala match {
-      case Some(member) => jsonNames(context, member)
-      case None         => identity
-    }
-
-  // An assembled model resolves an operation's input and output shape ids:
-  // they are smithy.api#Unit when the operation declares none.
-  private def inputShape(
-      context: Context[T],
-      operation: OperationShape
+      bindings: util.List[HttpBinding]
   ): Shape =
-    context.getModel.expectShape(operation.getInputShape)
-
-  /** The shape an output or error example is written against: the operation's
-    * output, or the error structure itself when examples were reorganized onto
-    * an error shape.
-    */
-  private def outputShape(context: Context[T], operationOrError: Shape): Shape =
-    operationOrError.asOperationShape.asScala match {
-      case Some(op) => context.getModel.expectShape(op.getOutputShape)
-      case None     => operationOrError
-    }
+    context.getModel.expectShape(bindings.get(0).getMember.getContainer)
 
   private def createExamples(
       operation: Shape
