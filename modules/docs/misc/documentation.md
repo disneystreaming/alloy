@@ -36,6 +36,28 @@ structure User {
 }
 ```
 
+#### alloy#uncheckedExamples
+
+A version of `smithy.api#examples` whose `input` and `output` are documents, so they are not validated against the operation's shapes.
+
+```smithy
+@uncheckedExamples([
+  {
+    title: "A user",
+    input: { id: "u-1" },
+    output: { fullName: "Allison", age: 22 }
+  }
+])
+operation GetUser {
+    input: GetUserInput,
+    output: User
+}
+```
+
+#### Operation examples in OpenAPI
+
+Operation examples, whether `smithy.api#examples` or `alloy#uncheckedExamples`, are written with Smithy member names, which is what the `@examples` validator checks them against. The OpenAPI conversion renders each example beside the schema of the parameter, header or body it belongs to, with its object keys renamed to that schema's property names (the `jsonName` under the default settings) at every depth. Keys that do not name a member, such as the contents of a `Document` member or an unchecked example already written in wire form, are kept as written. Only keys are rewritten: the value of a union encoded with `@discriminated` or `@untagged` is not restructured to match that encoding.
+
 #### alloy.openapi#openapiExtensions
 
 OpenAPI has support for [extensions](https://swagger.io/docs/specification/openapi-extensions). You can use this trait to capture similar bits of free-form information that may
