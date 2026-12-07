@@ -302,6 +302,26 @@ final class OpenApiConversionSpec extends munit.FunSuite {
     }
   }
 
+  test("examples are rendered under the schema's property names") {
+    val model = Model
+      .assembler()
+      .addImport(
+        getClass().getClassLoader().getResource("jsonname-examples.smithy")
+      )
+      .discoverModels()
+      .assemble()
+      .unwrap()
+
+    val result = convert(model, None)
+      .map(_.contents)
+      .map(Node.parse)
+      .requireOnly
+
+    val expected = readAndParse(os.resource / "jsonname-examples.json")
+
+    assertEquals(result, expected)
+  }
+
   private def dropWhitespaceInJson(s: String): String =
     Node.printJson(Node.parse(s))
 

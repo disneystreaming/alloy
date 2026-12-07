@@ -228,7 +228,8 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
         .in("path")
         .schema(schema)
 
-      createInputExamples(operation, memberName).foreach(builder.examples)
+      createInputExamples(context, operation, binding.getMember)
+        .foreach(builder.examples)
 
       builder.build
     }
@@ -298,9 +299,7 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       val refSchema = context.inlineOrReferenceSchema(member)
       val visitor = new QuerySchemaVisitor[T](context, refSchema, member)
       param.schema(target.accept(visitor))
-      createInputExamples(operation, binding.getMemberName).foreach(
-        param.examples
-      )
+      createInputExamples(context, operation, member).foreach(param.examples)
 
       param.build
     }
@@ -333,12 +332,10 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
 
       if (messageType eq AbstractRestProtocol.MessageType.REQUEST) {
         param.in("header").name(binding.getLocationName)
-        createInputExamples(operation, binding.getMemberName)
-          .foreach(param.examples)
+        createInputExamples(context, operation, member).foreach(param.examples)
       } else { // Response headers don't use "in" or "name".
         param.in(null).name(null)
-        createOutputExamples(operation, binding.getMemberName)
-          .foreach(param.examples)
+        createOutputExamples(context, operation, member).foreach(param.examples)
       }
       val target = context.getModel.expectShape(member.getTarget)
       val startingSchema = context.inlineOrReferenceSchema(member)
@@ -401,9 +398,10 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
     )
     val mtr = mediaTypeRange.getOrElse(getDocumentMediaType())
 
-    val updatedMtObject = createInputExamples(operation, binding.getMemberName)
-      .map(mediaTypeObject.toBuilder.examples(_).build)
-      .getOrElse(mediaTypeObject)
+    val updatedMtObject =
+      createInputExamples(context, operation, binding.getMember)
+        .map(mediaTypeObject.toBuilder.examples(_).build)
+        .getOrElse(mediaTypeObject)
 
     val requestBodyObject = RequestBodyObject.builder
       .putContent(mtr, updatedMtObject)
@@ -433,8 +431,12 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       val pointer = context.putSynthesizedSchema(synthesizedName, schema)
 
       val memberNames = bindings.asScala.toList.map(_.getMemberName)
-      val maybeExamples =
-        createExamples(operation)(ExampleNode.forInputMembers(_, memberNames))
+      val container = documentContainer(context, bindings)
+      val maybeExamples = createExamples(operation)(
+        ExampleNode
+          .forInputMembers(_, memberNames)
+          .map(ExamplePropertyNames(context).rename(container, _))
+      )
       val builder =
         MediaTypeObject.builder.schema(Schema.builder.ref(pointer).build)
       maybeExamples.foreach(builder.examples)
@@ -641,7 +643,7 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
     )
 
     val updatedMtObject =
-      createOutputExamples(operationOrError, binding.getMemberName)
+      createOutputExamples(context, operationOrError, binding.getMember)
         .map(mediaTypeObject.toBuilder.examples(_).build)
         .getOrElse(mediaTypeObject)
 
@@ -719,8 +721,11 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
       val pointer = context.putSynthesizedSchema(synthesizedName, schema)
 
       val memberNames = bindings.asScala.toList.map(_.getMemberName)
+      val container = documentContainer(context, bindings)
       val maybeExamples = createExamples(operationOrError)(
-        ExampleNode.forOutputMembers(_, memberNames)
+        ExampleNode
+          .forOutputMembers(_, memberNames)
+          .map(ExamplePropertyNames(context).rename(container, _))
       )
       val builder =
         MediaTypeObject.builder.schema(Schema.builder.ref(pointer).build)
@@ -737,11 +742,36 @@ abstract class AlloyAbstractRestProtocol[T <: Trait]
     }
   }
 
-  private def createInputExamples(operation: Shape, memberName: String) =
-    createExamples(operation)(ExampleNode.forInputMember(_, memberName))
+  private def createInputExamples(
+      context: Context[T],
+      operation: Shape,
+      member: MemberShape
+  ) =
+    createExamples(operation)(
+      ExampleNode
+        .forInputMember(_, member.getMemberName)
+        .map(ExamplePropertyNames(context).rename(member, _))
+    )
 
-  private def createOutputExamples(operation: Shape, memberName: String) =
-    createExamples(operation)(ExampleNode.forOutputMember(_, memberName))
+  private def createOutputExamples(
+      context: Context[T],
+      operationOrError: Shape,
+      member: MemberShape
+  ) =
+    createExamples(operationOrError)(
+      ExampleNode
+        .forOutputMember(_, member.getMemberName)
+        .map(ExamplePropertyNames(context).rename(member, _))
+    )
+
+  /** The structure whose members are bound to the document: the input, output
+    * or error shape the document schema is synthesized from.
+    */
+  private def documentContainer(
+      context: Context[T],
+      bindings: util.List[HttpBinding]
+  ): Shape =
+    context.getModel.expectShape(bindings.get(0).getMember.getContainer)
 
   private def createExamples(
       operation: Shape

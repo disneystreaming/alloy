@@ -25,6 +25,8 @@ private[protocols] final case class ExampleNode(
     value: Option[Node]
 ) {
 
+  def map(f: Node => Node): ExampleNode = copy(value = value.map(f))
+
   def build: Option[(String, Node)] =
     value.map { example =>
       val summaryNode =
@@ -61,7 +63,7 @@ object ExampleNode {
   ): ExampleNode =
     ExampleNode(
       example,
-      example.getOutput.asScala.flatMap(_.getMember(memberName).asScala)
+      outputContent(example).flatMap(_.getMember(memberName).asScala)
     )
 
   private[protocols] def forOutputMembers(
@@ -69,14 +71,16 @@ object ExampleNode {
       memberNames: List[String]
   ): ExampleNode = {
     val members: List[(String, Node)] = memberNames.flatMap(name =>
-      example.getOutput.asScala
-        .orElse(example.getError.asScala.map(_.getContent))
-        .flatMap(
-          _.getMember(name).asScala.map(name -> _)
-        )
+      outputContent(example).flatMap(_.getMember(name).asScala.map(name -> _))
     )
     ExampleNode(example, members)
   }
+
+  // An example describes either an output or an error; the error's content is
+  // what its response payload and headers are drawn from.
+  private def outputContent(example: Example): Option[ObjectNode] =
+    example.getOutput.asScala
+      .orElse(example.getError.asScala.map(_.getContent))
 
   private def apply(
       example: Example,
