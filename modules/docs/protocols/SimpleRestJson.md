@@ -21,6 +21,7 @@ The `alloy#simpleRestJson` protocol is a REST protocol in which all HTTP bodies 
 - smithy.api#timestampFormat
 - alloy#uuidFormat
 - alloy#discriminated
+- smithy.api#discriminated
 - alloy#untagged
 - alloy#nullable
 
@@ -120,5 +121,6 @@ Furthermore, implementors of the protocol have to take into consideration additi
 
 - `alloy#untagged`
 - `alloy#discriminated`
+- `smithy.api#discriminated` (same encoding as `alloy#discriminated`)
 - `alloy#uuidFormat`
 - `alloy#nullable`
