@@ -24,6 +24,12 @@ namespace alloy
 /// but less efficient than using the default tagged union
 /// encoding. Therefore, it should only be used when necessary.
 /// Tagged union encodings should be used wherever possible.
+///
+/// Smithy's prelude now has a similar trait, `smithy.api#discriminated`,
+/// with the same wire format. `alloy#discriminated` predates it and keeps
+/// working. Both traits can be applied to the same union (e.g. for tooling
+/// that only understands one of them), but their values should match.
+/// A `DiscriminatorMismatch` warning is emitted when they don't.
 @trait(
     selector: "union"
     conflicts: [untagged]

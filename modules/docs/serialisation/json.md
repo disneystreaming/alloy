@@ -8,7 +8,7 @@ Unions in this protocol can be encoded in three different ways: tagged, discrimi
 
 By default, the specification of the Smithy language hints that the `tagged-union` encoding should be used. This is arguably the best encoding for unions, as it works with members of any type (not just structures), and does not require backtracking during parsing, which makes it more efficient.
 
-However, `alloy#simpleRestJson` supports two additional encodings: `discriminated` and `untagged`, which users can opt-in via the `alloy#discriminated` and `alloy#untagged` trait, respectively. These are mostly offered as a way to retrofit existing APIs in Smithy.
+However, `alloy#simpleRestJson` supports two additional encodings: `discriminated` and `untagged`, which users can opt-in via the `alloy#discriminated` (or `smithy.api#discriminated`, described below) and `alloy#untagged` trait, respectively. These are mostly offered as a way to retrofit existing APIs in Smithy.
 
 
 #### Tagged union
@@ -109,6 +109,27 @@ are encoded as such
 ```json
 { "tpe": "first", "myString": "alloy" }
 { "tpe": "second", "myInt": 42 }
+```
+
+##### `alloy#discriminated` vs `smithy.api#discriminated`
+
+Newer versions of Smithy ship a `smithy.api#discriminated` trait in the prelude. It describes the same encoding as `alloy#discriminated`: a flat JSON object with an extra field that holds the name of the active union member. `alloy#simpleRestJson` lists both traits as protocol traits.
+
+The differences:
+
+- `alloy#discriminated` came first. It was added to `alloy` so that existing APIs using this encoding could be described in Smithy. Its value is required.
+- `smithy.api#discriminated` is part of Smithy itself, so tooling and protocols outside of `alloy` may understand it. Smithy currently marks it `@unstable`. Its value is optional and defaults to `__type`.
+
+Both traits can be applied to the same union, for example when it's consumed by tools that only know one of them. If you do this, use the same discriminator value in both. `alloy` emits a `DiscriminatorMismatch` warning when they differ:
+
+```smithy
+// warning: DiscriminatorMismatch
+@alloy#discriminated("type")
+@smithy.api#discriminated("kind")
+union Mismatched {
+  first: StringWrapper
+  second: IntWrapper
+}
 ```
 
 ### Null values
